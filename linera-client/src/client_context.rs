@@ -512,7 +512,7 @@ impl<Env: Environment, W: Persist<Target = Wallet>> ClientContext<Env, W> {
         }
 
         // Start listening for notifications, so we learn about new rounds and blocks.
-        let (listener, _listen_handle, mut notification_stream) =
+        let (listener, mut notification_stream) =
             chain_client.listen(ListeningMode::FullChain).await?;
         self.chain_listeners.spawn_task(listener);
 
@@ -591,8 +591,7 @@ impl<Env: Environment, W: Persist<Target = Wallet>> ClientContext<Env, W> {
         }
 
         // Start listening for notifications, so we learn about new rounds and blocks.
-        let (listener, _listen_handle, mut notification_stream) =
-            client.listen(ListeningMode::FullChain).await?;
+        let (listener, mut notification_stream) = client.listen(ListeningMode::FullChain).await?;
         self.chain_listeners.spawn_task(listener);
 
         loop {

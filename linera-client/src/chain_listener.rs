@@ -21,7 +21,7 @@ use linera_base::{
 use linera_core::{
     client::{
         chain_client::{self, ChainClient},
-        AbortOnDrop, ListeningMode,
+        ListeningMode,
     },
     node::NotificationStream,
     worker::{Notification, Reason},
@@ -138,8 +138,6 @@ impl<T: ClientContext> ClientContextExt for T {}
 struct ListeningClient<C: ClientContext> {
     /// The chain client.
     client: ContextChainClient<C>,
-    /// The abort handle for the task that listens to the validators.
-    abort_handle: AbortOnDrop,
     /// The listening task's join handle.
     join_handle: NonBlockingFuture<()>,
     /// The stream of notifications from the local node.
@@ -153,14 +151,12 @@ struct ListeningClient<C: ClientContext> {
 impl<C: ClientContext> ListeningClient<C> {
     fn new(
         client: ContextChainClient<C>,
-        abort_handle: AbortOnDrop,
         join_handle: NonBlockingFuture<()>,
         notification_stream: NotificationStream,
         listening_mode: ListeningMode,
     ) -> Self {
         Self {
             client,
-            abort_handle,
             join_handle,
             #[allow(clippy::arc_with_non_send_sync)] // Only `Send` with `futures-util/alloc`.
             notification_stream: Arc::new(Mutex::new(notification_stream)),
@@ -170,9 +166,7 @@ impl<C: ClientContext> ListeningClient<C> {
     }
 
     async fn stop(self) {
-        // TODO(#4965): this is unnecessary: the join handle now also acts as an abort handle
-        drop(self.abort_handle);
-        self.join_handle.await;
+        drop(self.join_handle);
     }
 }
 
@@ -452,16 +446,10 @@ impl<C: ClientContext + 'static> ChainListener<C> {
                 .map(|existing_client| existing_client.listening_mode.clone()),
         );
         let client = self.context.lock().await.make_chain_client(chain_id);
-        let (listener, abort_handle, notification_stream) =
-            client.listen(listening_mode.clone()).await?;
+        let (listener, notification_stream) = client.listen(listening_mode.clone()).await?;
         let join_handle = linera_base::task::spawn(listener.in_current_span());
-        let listening_client = ListeningClient::new(
-            client,
-            abort_handle,
-            join_handle,
-            notification_stream,
-            listening_mode,
-        );
+        let listening_client =
+            ListeningClient::new(client, join_handle, notification_stream, listening_mode);
         self.listening.insert(chain_id, listening_client);
         let publishing_chains = self.update_event_subscriptions(chain_id).await?;
         self.maybe_process_inbox(chain_id).await?;

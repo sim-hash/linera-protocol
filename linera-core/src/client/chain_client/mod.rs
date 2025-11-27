@@ -63,9 +63,8 @@ use tokio_util::sync::CancellationToken;
 use tracing::{debug, error, info, instrument, trace, warn, Instrument as _};
 
 use super::{
-    received_log::ReceivedLogs, validator_trackers::ValidatorTrackers, AbortOnDrop, Client,
-    ExecuteBlockOutcome, ListeningMode, MessagePolicy, PendingProposal, ReceiveCertificateMode,
-    TimingType,
+    received_log::ReceivedLogs, validator_trackers::ValidatorTrackers, Client, ExecuteBlockOutcome,
+    ListeningMode, MessagePolicy, PendingProposal, ReceiveCertificateMode, TimingType,
 };
 use crate::{
     data_types::{ChainInfo, ChainInfoQuery, ClientOutcome, RoundTimeout},
@@ -2633,7 +2632,7 @@ impl<Env: Environment> ChainClient<Env> {
     pub async fn listen(
         &self,
         listening_mode: ListeningMode,
-    ) -> Result<(impl Future<Output = ()>, AbortOnDrop, NotificationStream), Error> {
+    ) -> Result<(impl Future<Output = ()>, NotificationStream), Error> {
         use future::FutureExt as _;
 
         async fn await_while_polling<F: FusedFuture>(
@@ -2652,7 +2651,7 @@ impl<Env: Environment> ChainClient<Env> {
 
         let mut senders = HashMap::new(); // Senders to cancel notification streams.
         let notifications = self.subscribe()?;
-        let (abortable_notifications, abort) = stream::abortable(self.subscribe()?);
+        let (abortable_notifications, _) = stream::abortable(self.subscribe()?);
 
         // Beware: if this future ceases to make progress, notification processing will
         // deadlock, because of the issue described in
@@ -2700,7 +2699,7 @@ impl<Env: Environment> ChainClient<Env> {
         }
         .in_current_span();
 
-        Ok((update_streams, AbortOnDrop(abort), notifications))
+        Ok((update_streams, notifications))
     }
 
     #[instrument(level = "trace", skip(senders))]
